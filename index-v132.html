@@ -1486,6 +1486,36 @@ Save This Day
 
 <script>
 
+// Freeze the namespace for the lifetime of this document. Never assign
+// unscoped backups to a user based on whoever happens to sign in first.
+const AUTH_STORAGE='lms129SupabaseSession';
+function savedAccount(){
+ try{
+  const saved=JSON.parse(localStorage.getItem(AUTH_STORAGE));
+  return saved?.access_token && saved.user?.id || null;
+ }catch{return null}
+}
+const plannerAccount=savedAccount();
+const plannerStore=(()=>{
+ const prefix=plannerAccount?'lms132:user:'+encodeURIComponent(plannerAccount)+':':'lms132:guest:';
+ return {
+  getItem:key=>localStorage.getItem(prefix+key),
+  setItem:(key,value)=>localStorage.setItem(prefix+key,value),
+  removeItem:key=>localStorage.removeItem(prefix+key),
+  keys:()=>Object.keys(localStorage).filter(k=>k.startsWith(prefix)).map(k=>k.slice(prefix.length))
+ };
+})();
+function checkPlannerAccount(){
+ if(savedAccount()!==plannerAccount){
+  document.documentElement.hidden=true;
+  location.reload();
+ }
+}
+window.addEventListener('storage',e=>{
+ if(!e.key||e.key===AUTH_STORAGE)checkPlannerAccount();
+});
+window.addEventListener('pageshow',checkPlannerAccount);
+
 const LIFE_STORAGE_KEY="lifeManagementAreasV19",
 OLD_LIFE_STORAGE_KEY="lifeManagementAreasV18",
 OLDER_LIFE_STORAGE_KEY="lifeManagementAreasV17",
@@ -1559,7 +1589,7 @@ return `${a.toLocaleDateString(
 
 function arrayStore(k){
 try{
-let x=JSON.parse(localStorage.getItem(k));
+let x=JSON.parse(plannerStore.getItem(k));
 return Array.isArray(x)?x:null
 }catch{
 return null
@@ -1568,7 +1598,7 @@ return null
 
 function objectStore(k){
 try{
-let x=JSON.parse(localStorage.getItem(k));
+let x=JSON.parse(plannerStore.getItem(k));
 return x&&typeof x==="object"&&!Array.isArray(x)?x:null
 }catch{
 return null
@@ -1592,13 +1622,13 @@ actualWeekKey=mondayKey();
 $("todayDate").textContent=formatDate(actualTodayKey);
 
 let selectedDateKey=
-validKey(localStorage.getItem(LAST_VIEWED_DATE_STORAGE_KEY))
-?localStorage.getItem(LAST_VIEWED_DATE_STORAGE_KEY)
+validKey(plannerStore.getItem(LAST_VIEWED_DATE_STORAGE_KEY))
+?plannerStore.getItem(LAST_VIEWED_DATE_STORAGE_KEY)
 :actualTodayKey;
 
 let selectedWeekKey=
-validKey(localStorage.getItem(LAST_VIEWED_WEEK_STORAGE_KEY))
-?localStorage.getItem(LAST_VIEWED_WEEK_STORAGE_KEY)
+validKey(plannerStore.getItem(LAST_VIEWED_WEEK_STORAGE_KEY))
+?plannerStore.getItem(LAST_VIEWED_WEEK_STORAGE_KEY)
 :actualWeekKey;
 
 const defaultLifeAreas=[
@@ -1672,14 +1702,14 @@ return lifeAreas
 }
 
 function saveAreas(){
-localStorage.setItem(
+plannerStore.setItem(
 LIFE_STORAGE_KEY,
 JSON.stringify(lifeAreas)
 )
 }
 
 function saveOutcomes(){
-localStorage.setItem(
+plannerStore.setItem(
 LIFE_OUTCOMES_STORAGE_KEY,
 JSON.stringify(lifeOutcomes)
 )
@@ -2249,7 +2279,7 @@ old,
 actualTodayKey
 );
 
-localStorage.setItem(
+plannerStore.setItem(
 DAILY_HISTORY_STORAGE_KEY,
 JSON.stringify(dailyHistory)
 )
@@ -2269,12 +2299,12 @@ dayData.date=selectedDateKey;
 dailyHistory[selectedDateKey]=
 clone(dayData);
 
-localStorage.setItem(
+plannerStore.setItem(
 DAILY_HISTORY_STORAGE_KEY,
 JSON.stringify(dailyHistory)
 );
 
-localStorage.setItem(
+plannerStore.setItem(
 LAST_VIEWED_DATE_STORAGE_KEY,
 selectedDateKey
 )
@@ -2844,7 +2874,7 @@ if(e.target.value){
 selectedDateKey=
 e.target.value;
 
-localStorage.setItem(
+plannerStore.setItem(
 LAST_VIEWED_DATE_STORAGE_KEY,
 selectedDateKey
 );
@@ -2872,7 +2902,7 @@ dailyHistory[selectedDateKey],
 selectedDateKey
 );
 
-localStorage.setItem(
+plannerStore.setItem(
 LAST_VIEWED_DATE_STORAGE_KEY,
 selectedDateKey
 );
@@ -3005,12 +3035,12 @@ selectedWeekKey;
 weeklyHistory[selectedWeekKey]=
 clone(weekData);
 
-localStorage.setItem(
+plannerStore.setItem(
 WEEKLY_HISTORY_STORAGE_KEY,
 JSON.stringify(weeklyHistory)
 );
 
-localStorage.setItem(
+plannerStore.setItem(
 LAST_VIEWED_WEEK_STORAGE_KEY,
 selectedWeekKey
 )
@@ -3088,7 +3118,7 @@ sourceArea:a.sourceArea||""
 weeklyHistory[nextKey]=
 clone(nextData);
 
-localStorage.setItem(
+plannerStore.setItem(
 WEEKLY_HISTORY_STORAGE_KEY,
 JSON.stringify(weeklyHistory)
 );
@@ -4415,7 +4445,7 @@ saveWeekData();
 
 selectedWeekKey=k;
 
-localStorage.setItem(
+plannerStore.setItem(
 LAST_VIEWED_WEEK_STORAGE_KEY,
 k
 );
@@ -4629,7 +4659,7 @@ let reviews = {};
 
 try {
   reviews = JSON.parse(
-    localStorage.getItem(REVIEW_KEY) || "{}"
+    plannerStore.getItem(REVIEW_KEY) || "{}"
   ) || {};
 } catch(error) {
   reviews = {};
@@ -4810,7 +4840,7 @@ function saveReview(){
 
   try {
 
-    localStorage.setItem(
+    plannerStore.setItem(
       REVIEW_KEY,
       JSON.stringify(reviews)
     );
@@ -4859,7 +4889,7 @@ function saveTomorrow(key,data){
   dailyHistory[key] =
     clone(data);
 
-  localStorage.setItem(
+  plannerStore.setItem(
     DAILY_HISTORY_STORAGE_KEY,
     JSON.stringify(dailyHistory)
   );
@@ -5256,7 +5286,7 @@ get("endDayTomorrowButton").onclick =
       selectedDateKey
     );
 
-    localStorage.setItem(
+    plannerStore.setItem(
       LAST_VIEWED_DATE_STORAGE_KEY,
       selectedDateKey
     );
@@ -5416,7 +5446,7 @@ list('homeOutcomes',active.map(o=>[o.title||'Untitled Life Outcome',[o.area,o.ta
 const limit=fromKey(k);limit.setDate(limit.getDate()+30);list('homeDeadlines',active.filter(o=>validKey(o.targetDate)&&o.targetDate<=dateKey(limit)).sort((a,b)=>a.targetDate.localeCompare(b.targetDate)).map(o=>[o.title||'Untitled Life Outcome',(o.targetDate<k?'Overdue · ':o.targetDate===k?'Due today · ':'Due · ')+formatDate(o.targetDate)]),'No active target dates due within 30 days.');
 list('homeGaps',lifeAreas.map(a=>({...a,gap:Number(a.desired)-Number(a.current)})).filter(a=>a.gap>0).sort((a,b)=>b.gap-a.gap).slice(0,5).map(a=>[a.name,'Current '+a.current+' / 10 · Desired '+a.desired+' / 10 · Gap '+a.gap]),'No positive assessment gaps.');}
 const originalShow=showPage;showPage=function(name){if(name==='home'){['life','week','today'].forEach(n=>{$(n+'Page').classList.remove('active');$(n+'Nav').classList.remove('active');});page.classList.add('active');nav.classList.add('active');renderHome();window.scrollTo({top:0,behavior:'smooth'});}else{page.classList.remove('active');nav.classList.remove('active');originalShow(name);}};
-nav.onclick=()=>showPage('home');function openDay(){const k=dateKey();if(selectedDateKey!==k){saveDay();selectedDateKey=k;dayData=normalizeDay(dailyHistory[k],k);localStorage.setItem(LAST_VIEWED_DATE_STORAGE_KEY,k);}showPage('today');}
+nav.onclick=()=>showPage('home');function openDay(){const k=dateKey();if(selectedDateKey!==k){saveDay();selectedDateKey=k;dayData=normalizeDay(dailyHistory[k],k);plannerStore.setItem(LAST_VIEWED_DATE_STORAGE_KEY,k);}showPage('today');}
 $('homeOpenDay').onclick=openDay;$('homeOpenSchedule').onclick=()=>{openDay();$('scheduleList').closest('section').scrollIntoView({behavior:'smooth'});};$('homeOpenWeek').onclick=()=>{const k=mondayKey();if(selectedWeekKey!==k)loadWeek(k);showPage('week');};$('homeOpenLife').onclick=()=>{showPage('life');$('lifeOutcomeList').scrollIntoView({behavior:'smooth'});};$('homeOpenAssessment').onclick=()=>showPage('life');
 window.addEventListener('focus',()=>{if(page.classList.contains('active'))renderHome();});document.querySelector('.version').textContent='Version 1.17';showPage('home');
 })();
@@ -5434,7 +5464,7 @@ const nav=document.createElement('button');nav.id='monthNav';nav.type='button';n
 const page=document.createElement('section');page.id='monthPage';page.className='page';$('weekPage').before(page);
 page.innerHTML=`<div class="card"><h2>📅 Monthly Planning</h2><p class="section-description">Connect life outcomes to weekly action. Each month is saved separately.</p><div class="month-nav"><button id="monthPrev">← Previous</button><strong id="monthLabel"></strong><button id="monthNext">Next →</button></div><button class="home-link" id="monthCurrent">Go to Current Month</button></div><div class="card"><h2>☀️ Start My Month</h2><button class="save-button" id="monthStart">Build This Month's Plan</button><div id="monthPrior" hidden></div></div><div class="card"><h2>🎯 Monthly Focus Outcomes</h2><div id="monthOutcomes"></div></div><div class="card"><h2>⭐ Monthly Top 3</h2><div id="monthTop"></div></div><div class="card"><h2>✓ Monthly Key Actions</h2><p class="section-description">Choose a target week, then send actions to that week's plan. Completion is tracked separately at each level.</p><label for="monthWeek">Target week</label><select id="monthWeek"></select><div id="monthActions"></div><div class="start-week-new-action"><input id="monthNew" placeholder="Add a monthly action"><button id="monthAdd">+ Add</button></div></div><div class="card"><h2>📊 Monthly Progress</h2><strong id="monthPct"></strong><div class="month-bar"><div id="monthFill"></div></div><p id="monthCount"></p></div><div class="card"><h2>🌙 End My Month</h2><div id="monthReview"></div><button class="save-button" id="monthSave">Save Monthly Review</button><p id="monthMessage" role="status"></p></div>`;
 function get(k){return history[k]||(history[k]={selected:[],actions:[],review:{}})}
-function save(){localStorage.setItem(KEY,JSON.stringify(history));}
+function save(){plannerStore.setItem(KEY,JSON.stringify(history));}
 function shift(k,n){const d=fromKey(k+'-01');d.setMonth(d.getMonth()+n);return dateKey(d).slice(0,7)}
 function label(k){return fromKey(k+'-01').toLocaleDateString('en-US',{month:'long',year:'numeric'})}
 function node(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e}
@@ -5446,7 +5476,7 @@ function refresh(){const p=get(month);$('monthLabel').textContent=label(month);$
 const out=$('monthOutcomes');out.replaceChildren();const active=lifeOutcomes.filter(o=>(o.status||'active')==='active');if(!active.length)out.append(node('p','No active Life Outcomes.'));active.forEach(o=>{const id=outcomeId(o),r=row(out,o.title||'Untitled Life Outcome',o.area);const l=node('label');const c=node('input');c.type='checkbox';c.checked=p.selected.includes(id);c.onchange=()=>{p.selected=c.checked?[...p.selected,id]:p.selected.filter(x=>x!==id);save();refresh()};l.append(c,document.createTextNode(' Focus on this outcome this month'));r.append(l);if(c.checked)(o.actions||[]).filter(t=>t.trim()).forEach(t=>{const a=row(r,t);a.append(button(exists(p,t)?'✓ In This Month':'+ Choose for This Month',()=>{add(t,o);refresh()},exists(p,t)))})});
 const top=$('monthTop');top.replaceChildren();for(let n=1;n<=3;n++){const a=p.actions.find(x=>x.focus===n);row(top,'#'+n+' · '+(a?a.text:'Not selected'),a?(a.completed?'Completed':'Not completed'):'')}
 const week=$('monthWeek'),old=week.value;week.replaceChildren();let d=fromKey(mondayKey(fromKey(month+'-01')));while(dateKey(d).slice(0,7)<=month){const k=dateKey(d);const opt=node('option',weekRange(k));opt.value=k;week.append(opt);d.setDate(d.getDate()+7)}if([...week.options].some(o=>o.value===old))week.value=old;else if([...week.options].some(o=>o.value===mondayKey()))week.value=mondayKey();
-const actions=$('monthActions');actions.replaceChildren();if(!p.actions.length)actions.append(node('p','No monthly actions yet.'));p.actions.forEach((a,i)=>{const r=row(actions,a.text,[a.sourceArea,a.sourceOutcome].filter(Boolean).join(' · '));const l=node('label');const c=node('input');c.type='checkbox';c.checked=a.completed;c.onchange=()=>{a.completed=c.checked;save();refresh()};l.append(c,document.createTextNode(' Completed'));r.append(l);const s=node('select');s.setAttribute('aria-label','Monthly focus for '+a.text);for(let n=0;n<=3;n++){const opt=node('option',n?'Monthly Focus #'+n:'No Top 3 focus');opt.value=n;s.append(opt)}s.value=a.focus;s.onchange=()=>{const n=+s.value;if(n)p.actions.forEach(x=>{if(x.focus===n)x.focus=0});a.focus=n;save();refresh()};r.append(s);r.append(button('Send to Selected Week',()=>{const k=week.value;if(k===selectedWeekKey){collectWeeklyReview();saveWeekData()}const w=normalizeWeek(weeklyHistory[k],k);if(w.actions.some(x=>x.text.trim().toLowerCase()===a.text.trim().toLowerCase())){$('monthMessage').textContent='Already in '+weekRange(k);return}w.actions.push({text:a.text,completed:false,focus:0,sourceOutcome:a.sourceOutcome,sourceArea:a.sourceArea});weeklyHistory[k]=clone(w);localStorage.setItem(WEEKLY_HISTORY_STORAGE_KEY,JSON.stringify(weeklyHistory));if(k===selectedWeekKey){weekData=normalizeWeek(w,k);renderWeek()}$('monthMessage').textContent='✓ Sent to '+weekRange(k)}));if(!a.completed)r.append(button('Carry to Next Month',()=>{$('monthMessage').textContent=add(a.text,a,shift(month,1))?'✓ Carried to next month.':'Already in next month.'}));r.append(button('Remove Action',()=>{if(confirm('Remove this monthly action?')){p.actions.splice(i,1);save();refresh()}}))});
+const actions=$('monthActions');actions.replaceChildren();if(!p.actions.length)actions.append(node('p','No monthly actions yet.'));p.actions.forEach((a,i)=>{const r=row(actions,a.text,[a.sourceArea,a.sourceOutcome].filter(Boolean).join(' · '));const l=node('label');const c=node('input');c.type='checkbox';c.checked=a.completed;c.onchange=()=>{a.completed=c.checked;save();refresh()};l.append(c,document.createTextNode(' Completed'));r.append(l);const s=node('select');s.setAttribute('aria-label','Monthly focus for '+a.text);for(let n=0;n<=3;n++){const opt=node('option',n?'Monthly Focus #'+n:'No Top 3 focus');opt.value=n;s.append(opt)}s.value=a.focus;s.onchange=()=>{const n=+s.value;if(n)p.actions.forEach(x=>{if(x.focus===n)x.focus=0});a.focus=n;save();refresh()};r.append(s);r.append(button('Send to Selected Week',()=>{const k=week.value;if(k===selectedWeekKey){collectWeeklyReview();saveWeekData()}const w=normalizeWeek(weeklyHistory[k],k);if(w.actions.some(x=>x.text.trim().toLowerCase()===a.text.trim().toLowerCase())){$('monthMessage').textContent='Already in '+weekRange(k);return}w.actions.push({text:a.text,completed:false,focus:0,sourceOutcome:a.sourceOutcome,sourceArea:a.sourceArea});weeklyHistory[k]=clone(w);plannerStore.setItem(WEEKLY_HISTORY_STORAGE_KEY,JSON.stringify(weeklyHistory));if(k===selectedWeekKey){weekData=normalizeWeek(w,k);renderWeek()}$('monthMessage').textContent='✓ Sent to '+weekRange(k)}));if(!a.completed)r.append(button('Carry to Next Month',()=>{$('monthMessage').textContent=add(a.text,a,shift(month,1))?'✓ Carried to next month.':'Already in next month.'}));r.append(button('Remove Action',()=>{if(confirm('Remove this monthly action?')){p.actions.splice(i,1);save();refresh()}}))});
 const done=p.actions.filter(a=>a.completed).length,pct=p.actions.length?Math.round(done/p.actions.length*100):0;$('monthPct').textContent=pct+'%';$('monthFill').style.width=pct+'%';$('monthCount').textContent=done+' of '+p.actions.length+' actions completed';const rev=$('monthReview');rev.replaceChildren();['Wins','Unfinished','Lessons','Improve next month'].forEach(k=>{const l=node('label',k);const t=node('textarea');t.value=p.review[k]||'';t.oninput=()=>{p.review[k]=t.value;save()};l.append(t);rev.append(l)});
 }
 function go(k){month=k;opened=false;$('monthMessage').textContent='';refresh()}
@@ -5484,9 +5514,9 @@ const original=showPage;showPage=function(n){if(n==='month'){['home','life','wee
 (function(){
 'use strict';
 const STORE='lifeManagementGoalTrackingV119';
-const read=()=>{try{const x=JSON.parse(localStorage.getItem(STORE));return x&&typeof x==='object'&&!Array.isArray(x)?x:{}}catch{return {}}};
+const read=()=>{try{const x=JSON.parse(plannerStore.getItem(STORE));return x&&typeof x==='object'&&!Array.isArray(x)?x:{}}catch{return {}}};
 let records=read();
-const save=()=>localStorage.setItem(STORE,JSON.stringify(records));
+const save=()=>plannerStore.setItem(STORE,JSON.stringify(records));
 const idFor=o=>{if(!o.goalTrackingId){o.goalTrackingId='goal-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,11);saveOutcomes()}return o.goalTrackingId};
 const record=o=>{const id=idFor(o);return records[id]||(records[id]={mode:'milestones',start:0,current:0,target:1,unit:'',milestones:[],history:[]})};
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
@@ -5548,8 +5578,8 @@ renderGoals();renderHomeGoals();document.querySelector('.version').textContent='
 'use strict';
 const KEY='lifeManagementHabitsV120';
 let habits=[];
-try{const data=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(data))habits=data;}catch(e){}
-const save=()=>localStorage.setItem(KEY,JSON.stringify(habits));
+try{const data=JSON.parse(plannerStore.getItem(KEY));if(Array.isArray(data))habits=data;}catch(e){}
+const save=()=>plannerStore.setItem(KEY,JSON.stringify(habits));
 const el=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x};
 const button=(text,fn,cls='')=>{const b=el('button',text,'habit120-button '+cls);b.type='button';b.onclick=fn;return b};
 const days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
@@ -5638,7 +5668,7 @@ const date=k=>{const [y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d,12
 const add=(k,n)=>{const d=date(k);d.setDate(d.getDate()+n);return key(d)};
 const monday=k=>{const d=date(k);d.setDate(d.getDate()-(d.getDay()+6)%7);return key(d)};
 const today=()=>key(new Date());
-const read=()=>{try{const x=JSON.parse(localStorage.getItem(storeKey));return Array.isArray(x)?x:[]}catch(e){return []}};
+const read=()=>{try{const x=JSON.parse(plannerStore.getItem(storeKey));return Array.isArray(x)?x:[]}catch(e){return []}};
 const e=(tag,content,cls)=>{const n=document.createElement(tag);if(content!==undefined)n.textContent=content;if(cls)n.className=cls;return n};
 const due=(h,k)=>!h.archived&&Array.isArray(h.days)&&h.days.includes(date(k).getDay())&&(!h.created||k>=h.created)&&k<=today();
 const done=(h,k)=>Boolean(h.checks&&h.checks[k]);
@@ -5648,7 +5678,7 @@ const longest=h=>{if(!h.created)return 0;let best=0,run=0;for(const k of range(h
 const text=(parent,tag,value,cls)=>{const n=e(tag,value,cls);parent.append(n);return n};
 const bar=(parent,pct)=>{const b=e('div',undefined,'ha121-bar'),f=e('div');f.style.width=pct+'%';b.append(f);parent.append(b)};
 const stat=(parent,label,value)=>{const box=e('div',undefined,'ha121-stat');text(box,'div',value,'ha121-number');text(box,'div',label,'ha121-small');parent.append(box)};
-function outcomeTitle(h){if(!h.goalId)return 'Independent habits';try{const x=JSON.parse(localStorage.getItem('lifeManagementOutcomesV19'));if(Array.isArray(x)){const o=x.find(y=>y.goalTrackingId===h.goalId);if(o)return o.title||'Untitled outcome'}}catch(e){}return 'Linked Life Outcome'}
+function outcomeTitle(h){if(!h.goalId)return 'Independent habits';try{const x=JSON.parse(plannerStore.getItem('lifeManagementOutcomesV19'));if(Array.isArray(x)){const o=x.find(y=>y.goalTrackingId===h.goalId);if(o)return o.title||'Untitled outcome'}}catch(e){}return 'Linked Life Outcome'}
 function render(){
  const habits=read();output.replaceChildren();
  if(!habits.length){text(output,'p','No habits yet. Create a habit above to begin seeing analytics.','ha121-muted');return}
@@ -5719,7 +5749,7 @@ anchor.before(section);
 const todayKey=()=>dateKey();
 const dateOnly=k=>{const p=k.split('-').map(Number);return new Date(p[0],p[1]-1,p[2],12)};
 const daysBetween=(a,b)=>Math.round((dateOnly(b)-dateOnly(a))/86400000);
-const read=(key,fallback)=>{try{const x=JSON.parse(localStorage.getItem(key));return x??fallback}catch(e){return fallback}};
+const read=(key,fallback)=>{try{const x=JSON.parse(plannerStore.getItem(key));return x??fallback}catch(e){return fallback}};
 const keyText=t=>(t||'').trim().replace(/\s+/g,' ').toLowerCase();
 // A recommendation for an existing milestone keeps its identity. Generated
 // next steps are independent tasks, even when their text is similar.
@@ -5862,7 +5892,7 @@ const home=$id('homePage');if(!home)return;
 const panel=document.createElement('section');panel.className='card';panel.id='home125';
 panel.innerHTML='<h2>📊 Life Progress Overview</h2><p class="h125-intro">Your current-day, current-week and current-month progress in one place. All numbers come from your saved plans. Empty plans show “Not planned” instead of 0%.</p><div class="h125-grid" id="h125Grid"></div><div class="h125-list"><h3 style="font-size:16px">🎯 This Month’s Focus</h3><div id="h125MonthFocus"></div></div><div class="h125-list"><h3 style="font-size:16px">🧭 Life Outcomes &amp; Deadlines</h3><div id="h125Life"></div></div><div class="h125-actions"><button type="button" data-go="today">Open Today</button><button type="button" data-go="week">Open Week</button><button type="button" data-go="month">Open Month</button><button type="button" data-go="habits">Open Habits</button></div>';
 const existingGrid=home.querySelector('.home-grid');if(existingGrid)existingGrid.before(panel);else home.prepend(panel);
-const safeRead=(key,fallback)=>{try{const v=JSON.parse(localStorage.getItem(key));return v??fallback}catch(e){return fallback}};
+const safeRead=(key,fallback)=>{try{const v=JSON.parse(plannerStore.getItem(key));return v??fallback}catch(e){return fallback}};
 const dateKeyLocal=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const today=()=>dateKeyLocal(new Date());
 const text=(parent,tag,value,cls)=>{const e=document.createElement(tag);if(cls)e.className=cls;e.textContent=value;parent.append(e);return e};
@@ -5890,7 +5920,7 @@ function render(){
  if(upcoming.length)upcoming.slice(0,5).forEach(o=>row(life,o.title||'Untitled Life Outcome',(o.targetDate<k?'Overdue · ':o.targetDate===k?'Due today · ':'Due · ')+o.targetDate));
  else row(life,'No deadlines within 30 days','Your active Life Outcomes remain available in LIFE.');
 }
-panel.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>{const page=b.dataset.go;if(page==='today'){if(selectedDateKey!==today()){saveDay();selectedDateKey=today();dayData=normalizeDay(dailyHistory[selectedDateKey],selectedDateKey);localStorage.setItem(LAST_VIEWED_DATE_STORAGE_KEY,selectedDateKey)} }if(page==='week'){const wk=mondayKey();if(selectedWeekKey!==wk)loadWeek(wk)}showPage(page)}));
+panel.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>{const page=b.dataset.go;if(page==='today'){if(selectedDateKey!==today()){saveDay();selectedDateKey=today();dayData=normalizeDay(dailyHistory[selectedDateKey],selectedDateKey);plannerStore.setItem(LAST_VIEWED_DATE_STORAGE_KEY,selectedDateKey)} }if(page==='week'){const wk=mondayKey();if(selectedWeekKey!==wk)loadWeek(wk)}showPage(page)}));
 const oldShow=showPage;showPage=function(page){oldShow(page);if(page==='home')render()};
 window.addEventListener('focus',()=>{if(home.classList.contains('active'))render()});
 document.addEventListener('change',e=>{if(e.target.closest('#homePage'))setTimeout(render,0)});
@@ -5927,7 +5957,7 @@ const panel=document.createElement('section');panel.className='card';panel.id='h
 panel.innerHTML='<h2>🔔 Reminders & Upcoming Deadlines</h2><p class="r126-sub">Your important items in one place. Updates when you open HOME; reminders appear inside this website only. No push notifications are sent while it is closed.</p><div class="r126-stats" id="r126Stats"></div><div id="r126Groups"></div><div class="r126-buttons"><button type="button" data-page="today">Open Today</button><button type="button" data-page="life">Open Life Outcomes</button><button type="button" data-page="month">Open Month</button></div>';
 const overview=document.getElementById('home125');if(overview)overview.after(panel);else home.prepend(panel);
 const key=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-const read=(k,f)=>{try{const x=JSON.parse(localStorage.getItem(k));return x??f}catch(e){return f}};
+const read=(k,f)=>{try{const x=JSON.parse(plannerStore.getItem(k));return x??f}catch(e){return f}};
 const el=(tag,txt,cls)=>{const x=document.createElement(tag);if(txt!==undefined)x.textContent=txt;if(cls)x.className=cls;return x};
 const dateDiff=(a,b)=>Math.round((new Date(b+'T12:00:00')-new Date(a+'T12:00:00'))/86400000);
 const minute=t=>{if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(t||''))return null;const [h,m]=t.split(':').map(Number);return h*60+m};
@@ -6001,9 +6031,9 @@ panel.innerHTML=`<h2>💾 Data Backup, Restore & Export</h2>
 const anchor=document.getElementById('home126');if(anchor)anchor.after(panel);else home.append(panel);
 const $=id=>document.getElementById(id), status=msg=>{$('b127Status').textContent=msg};
 const owned=k=>/^lifeManagement[A-Za-z0-9_-]*$/.test(k)||/^outcomeFocusDashboardV\d+$/.test(k);
-const keys=()=>Object.keys(localStorage).filter(owned).sort();
+const keys=()=>plannerStore.keys().filter(owned).sort();
 function flush(){try{if(typeof saveDay==='function')saveDay()}catch(e){}try{if(typeof saveWeekData==='function')saveWeekData()}catch(e){}}
-function snapshot(){flush();const data={};keys().forEach(k=>data[k]=localStorage.getItem(k));return {format:'life-management-system-backup',schemaVersion:1,appVersion:'1.27',createdAt:new Date().toISOString(),origin:location.origin,data}}
+function snapshot(){flush();const data={};keys().forEach(k=>data[k]=plannerStore.getItem(k));return {format:'life-management-system-backup',schemaVersion:1,appVersion:'1.27',createdAt:new Date().toISOString(),origin:location.origin,data}}
 function download(content,name,type){const blob=new Blob([content],{type}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500)}
 const stamp=()=>new Date().toISOString().slice(0,10);
 $('b127Backup').onclick=()=>{try{const snap=snapshot();download(JSON.stringify(snap,null,2),'life-management-backup-'+stamp()+'.json','application/json');status('Backup download started. '+Object.keys(snap.data).length+' data sections included. Keep this file private and safe.')}catch(e){status('Backup failed: '+e.message)}};
@@ -6017,7 +6047,7 @@ $('b127Csv').onclick=()=>{try{const snap=snapshot(),read=k=>{try{return JSON.par
 let candidate=null;
 $('b127File').onchange=async e=>{candidate=null;$('b127Restore').disabled=true;const file=e.target.files?.[0];if(!file){status('No backup selected.');return}if(file.size>15*1024*1024){status('File too large. Maximum 15 MB.');return}try{const parsed=JSON.parse(await file.text());if(parsed?.format!=='life-management-system-backup'||parsed.schemaVersion!==1||!parsed.data||typeof parsed.data!=='object'||Array.isArray(parsed.data))throw Error('This is not a compatible Life Management System backup.');const entries=Object.entries(parsed.data);if(!entries.length||entries.length>150||entries.some(([k,v])=>!owned(k)||typeof v!=='string'||v.length>10*1024*1024))throw Error('Backup contains invalid data sections.');for(const [k,v] of entries){if(!/LastViewed(Date|Week)/.test(k))JSON.parse(v)}candidate=parsed;$('b127Restore').disabled=false;status('Backup ready to review: '+entries.length+' data sections. Created '+(parsed.createdAt||'date unknown')+'. Restoring will replace existing Life Management System data in this browser.');}catch(err){status('Cannot restore this file: '+err.message)}};
 $('b127Restore').onclick=()=>{if(!candidate)return;const incoming=candidate.data,existing=keys();if(!confirm('RESTORE BACKUP? This will replace your current Life Management System information in this browser. Have you downloaded a current backup first?'))return;
- const original={};existing.forEach(k=>original[k]=localStorage.getItem(k));try{existing.forEach(k=>localStorage.removeItem(k));Object.entries(incoming).forEach(([k,v])=>localStorage.setItem(k,v));status('Restore complete. Reloading the website to show restored data…');location.reload()}catch(err){try{keys().forEach(k=>localStorage.removeItem(k));Object.entries(original).forEach(([k,v])=>localStorage.setItem(k,v))}catch(e){}status('Restore failed. Attempted to recover previous data. '+err.message)}};
+ const original={};existing.forEach(k=>original[k]=plannerStore.getItem(k));try{existing.forEach(k=>plannerStore.removeItem(k));Object.entries(incoming).forEach(([k,v])=>plannerStore.setItem(k,v));status('Restore complete. Reloading the website to show restored data…');location.reload()}catch(err){try{keys().forEach(k=>plannerStore.removeItem(k));Object.entries(original).forEach(([k,v])=>plannerStore.setItem(k,v))}catch(e){}status('Restore failed. Attempted to recover previous data. '+err.message)}};
 const version=document.querySelector('.version');if(version)version.textContent='Version 1.27';
 })();
 </script>
@@ -6192,7 +6222,6 @@ const version=document.querySelector('.version');if(version)version.textContent=
 'use strict';
 const API='https://agrhkfxrfqcxnkgupthj.supabase.co';
 const KEY='sb_publishable_fPM9Ca-ys594Ad-aKfMEFQ_5qxxbgEn';
-const AUTH_STORAGE='lms129SupabaseSession';
 const SYNC_STORAGE='lms130SyncState';
 const owned=k=>/^lifeManagement[A-Za-z0-9_-]*$/.test(k)||/^outcomeFocusDashboardV\d+$/.test(k);
 const home=document.getElementById('homePage');if(!home)return;
@@ -6202,7 +6231,7 @@ panel.innerHTML=`<h2>☁️ My Account & Cloud Sync</h2>
 <div id="cloud129LoggedOut">
 <div class="cloud129-grid"><div><label for="cloud129Email">Email address</label><input id="cloud129Email" type="email" autocomplete="email" placeholder="you@example.com"></div><div><label for="cloud129Password">Password</label><input id="cloud129Password" type="password" autocomplete="current-password" placeholder="At least 12 characters"></div></div>
 <div class="cloud129-actions"><button type="button" class="cloud129-primary" id="cloud129SignIn">Sign In</button><button type="button" id="cloud129SignUp">Create Account</button></div>
-<p class="cloud129-note">New accounts may need email confirmation. Check your inbox before signing in.</p></div>
+<p class="cloud129-note">Guest plans stay separate. Sign in before planning. New accounts may need email confirmation. Check your inbox before signing in.</p></div>
 <div id="cloud129LoggedIn" class="cloud129-hidden"><p class="cloud129-note">Signed in as <strong id="cloud129Who"></strong></p>
 <div class="cloud129-actions"><button type="button" class="cloud129-primary" id="cloud129Upload">Upload This Device to Cloud</button><button type="button" id="cloud129Download">Restore Cloud Data to This Device</button><button type="button" id="cloud129SignOut">Sign Out</button></div>
 <div class="cloud129-actions"><button type="button" id="cloud129Auto">Enable Automatic Sync</button></div>
@@ -6210,20 +6239,32 @@ panel.innerHTML=`<h2>☁️ My Account & Cloud Sync</h2>
 <p class="cloud129-note" id="cloud129Remote">Cloud backup status not checked yet.</p>
 <p class="cloud129-note">Before restoring cloud data, use “Download Full Backup (.json)” in the Data Backup section below. Restore replaces this browser's saved plans and reloads the app. Upload replaces the previous cloud copy. If both devices change the same backup, automatic sync pauses and asks you to resolve the conflict. Do not edit both devices simultaneously.</p></div>
 <p class="cloud129-status" id="cloud129Status" role="status" aria-live="polite">Checking account status…</p>`;
+if(Object.keys(localStorage).some(owned)){
+ const notice=document.createElement('p');
+ notice.textContent='Older shared planner data remains on this device. It has not been assigned to this account. Restore a trusted backup before uploading or enabling sync.';
+ panel.prepend(notice);
+}
 const anchor=document.getElementById('home127');if(anchor)home.insertBefore(panel,anchor);else home.append(panel);
 const el=id=>document.getElementById(id), status=t=>el('cloud129Status').textContent=t;
 let session=null, remoteRevision=null, remoteUpdated=null, busy=false, syncing=false, syncTimer=null;
 let autoEnabled=false, baseSignature=null, baseRevision=null, syncUser=null, lastCheck=0, conflict=false;
 const signature=d=>JSON.stringify(Object.keys(d).sort().map(k=>[k,d[k]]));
 const localSignature=()=>signature(snapshot().data);
-function readSyncState(){try{return JSON.parse(localStorage.getItem(SYNC_STORAGE)||'null')}catch{return null}}
-function persistSync(){if(syncUser)localStorage.setItem(SYNC_STORAGE,JSON.stringify({userId:syncUser,enabled:autoEnabled,signature:baseSignature,revision:baseRevision}))}
+function readSyncState(){try{return JSON.parse(plannerStore.getItem(SYNC_STORAGE)||'null')}catch{return null}}
+function persistSync(){if(syncUser)plannerStore.setItem(SYNC_STORAGE,JSON.stringify({userId:syncUser,enabled:autoEnabled,signature:baseSignature,revision:baseRevision}))}
 function syncLabel(msg){el('cloud129AutoInfo').textContent=msg;el('cloud129Auto').textContent=autoEnabled?'Pause Automatic Sync':'Enable Automatic Sync'}
-function establishBaseline(r){baseSignature=localSignature();baseRevision=r.revision;conflict=false;persistSync()}
+function establishBaseline(r){baseSignature=signature(validateSnapshot(r.data));baseRevision=r.revision;conflict=false;persistSync()}
 function setAuto(enabled){autoEnabled=enabled;persistSync();syncLabel(enabled?'Automatic sync is ON. Changes sync while this page is open and online.':'Automatic sync is OFF on this device.')}
 
-function getSaved(){try{return JSON.parse(localStorage.getItem(AUTH_STORAGE)||'null')}catch{return null}}
-function setSession(s){const oldId=session?.user?.id;session=s; if(s)localStorage.setItem(AUTH_STORAGE,JSON.stringify(s));else localStorage.removeItem(AUTH_STORAGE);if(oldId&&oldId!==s?.user?.id){autoEnabled=false;baseSignature=null;baseRevision=null;syncUser=null}updateUI()}
+function getSaved(){return savedAccount()===plannerAccount&&plannerAccount?JSON.parse(localStorage.getItem(AUTH_STORAGE)):null}
+function setSession(s){
+ if(s && (!s.user?.id||!s.access_token))throw Error('Invalid account session.');
+ if(savedAccount()!==plannerAccount)throw Error('Account changed. Reload this page.');
+ if(s)localStorage.setItem(AUTH_STORAGE,JSON.stringify(s));
+ else localStorage.removeItem(AUTH_STORAGE);
+ session=s;
+ checkPlannerAccount();
+}
 function updateUI(){const yes=!!session?.access_token;el('cloud129LoggedOut').classList.toggle('cloud129-hidden',yes);el('cloud129LoggedIn').classList.toggle('cloud129-hidden',!yes);el('cloud129Who').textContent=session?.user?.email||'your account'}
 async function request(path,{method='GET',body,token,headers={}}={}){
  const h={'apikey':KEY,...headers};if(body!==undefined)h['Content-Type']='application/json';if(token)h.Authorization='Bearer '+token;
@@ -6231,17 +6272,37 @@ async function request(path,{method='GET',body,token,headers={}}={}){
  const txt=await r.text();let data;try{data=txt?JSON.parse(txt):null}catch{data=txt}
  if(!r.ok){const msg=data?.msg||data?.error_description||data?.message||data?.error||('HTTP '+r.status);const e=Error(msg);e.httpStatus=r.status;throw e}return data
 }
-async function refresh(){if(!session?.refresh_token)throw Error('Please sign in again.');const s=await request('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:{refresh_token:session.refresh_token}});setSession(s);return s}
-async function validSession(){if(!session?.access_token)throw Error('Please sign in.');if(session.expires_at&&Date.now()/1000>session.expires_at-60)await refresh();return session}
+async function refresh(){
+ const token=session.refresh_token;
+ if(!token){setSession(null);throw Error('Please sign in again.')}
+ try{
+  const next=await request('/auth/v1/token?grant_type=refresh_token',{
+   method:'POST',body:{refresh_token:token}
+  });
+  if(next?.user?.id!==plannerAccount)throw Error('Account changed. Please sign in again.');
+  setSession(next);
+ }catch(error){
+  // Another tab may already have rotated the token. Leave its session intact.
+  if(getSaved()?.refresh_token!==token)location.reload();
+  else if([400,401,403].includes(error.httpStatus))setSession(null);
+  throw error;
+ }
+}
+async function validSession(){
+ if(!plannerAccount||session?.user?.id!==plannerAccount||savedAccount()!==plannerAccount||!session?.access_token)
+  throw Error('Please sign in.');
+ if(session.expires_at&&Date.now()/1000>session.expires_at-60)await refresh();
+ return session;
+}
 async function authAction(mode){const email=el('cloud129Email').value.trim(),password=el('cloud129Password').value;if(!email||!password)throw Error('Enter your email and password.');if(mode==='signup'){
  if(password.length<12)throw Error('Use a password with at least 12 characters.');
  const s=await request('/auth/v1/signup',{method:'POST',body:{email,password}});
- el('cloud129Password').value='';if(s?.access_token){setSession(s);initAuto();status('Account created and signed in.')}else status('Account request received. If email confirmation is enabled, open your email and confirm your address, then sign in.');return
+ el('cloud129Password').value='';if(s?.access_token){setSession(s)}else status('Account request received. If email confirmation is enabled, open your email and confirm your address, then sign in.');return
  }
- const s=await request('/auth/v1/token?grant_type=password',{method:'POST',body:{email,password}});el('cloud129Password').value='';setSession(s);initAuto();status('Signed in. Checking your cloud backup…');await checkRemote()
+ const s=await request('/auth/v1/token?grant_type=password',{method:'POST',body:{email,password}});el('cloud129Password').value='';setSession(s)
 }
-function keys(){return Object.keys(localStorage).filter(owned).sort()}
-function snapshot(){const data={};keys().forEach(k=>data[k]=localStorage.getItem(k));return {format:'life-management-system-backup',schemaVersion:1,appVersion:'1.30',createdAt:new Date().toISOString(),data}}
+function keys(){return plannerStore.keys().filter(owned).sort()}
+function snapshot(){const data={};keys().forEach(k=>data[k]=plannerStore.getItem(k));return {format:'life-management-system-backup',schemaVersion:1,appVersion:'1.30',createdAt:new Date().toISOString(),data}}
 async function getRemote(){await validSession();const u=session.user?.id;if(!u)throw Error('Account ID missing; please sign in again.');const rows=await request('/rest/v1/life_management_data?user_id=eq.'+encodeURIComponent(u)+'&select=user_id,data,revision,updated_at',{token:session.access_token});return Array.isArray(rows)?rows[0]||null:null}
 async function checkRemote(){const r=await getRemote();remoteRevision=r?.revision??null;remoteUpdated=r?.updated_at||null;el('cloud129Remote').textContent=r?'Cloud backup exists · revision '+r.revision+' · updated '+new Date(r.updated_at).toLocaleString():'No cloud backup exists for this account yet.';return r}
 async function upload(){const r=await getRemote(),snap=snapshot(),count=Object.keys(snap.data).length;
@@ -6252,16 +6313,20 @@ async function upload(){const r=await getRemote(),snap=snapshot(),count=Object.k
  }else{if(!confirm('Create your first cloud backup using '+count+' data sections from this device?'))return;
  await request('/rest/v1/life_management_data',{method:'POST',token:session.access_token,headers:{Prefer:'return=representation'},body:{user_id:session.user.id,data:snap,revision:1,updated_at:new Date().toISOString()}})
  }
- const saved=await checkRemote();establishBaseline(saved);status('✓ Cloud backup saved. Other devices can restore it after signing in.');
+ const saved=await checkRemote();
+ if(!saved||signature(validateSnapshot(saved.data))!==signature(snap.data)){
+  setAuto(false);throw Error('Cloud copy changed. Check your backup before syncing.');
+ }
+ establishBaseline(saved);status('✓ Cloud backup saved. Other devices can restore it after signing in.');
 }
 function validateSnapshot(s){if(!s||s.format!=='life-management-system-backup'||s.schemaVersion!==1||!s.data||typeof s.data!=='object'||Array.isArray(s.data))throw Error('Cloud data is not a compatible Life Management System backup.');const entries=Object.entries(s.data);if(!entries.length||entries.length>150||entries.some(([k,v])=>!owned(k)||typeof v!=='string'||v.length>10*1024*1024))throw Error('Cloud backup contains invalid data.');for(const [k,v] of entries)if(!/LastViewed(Date|Week)/.test(k))JSON.parse(v);return s.data}
 async function restore(){const r=await getRemote();if(!r)throw Error('There is no cloud backup to restore.');const incoming=validateSnapshot(r.data);
  if(!confirm('RESTORE CLOUD BACKUP? This replaces ALL Life Management System data stored in THIS browser with the cloud copy from '+new Date(r.updated_at).toLocaleString()+'. First download a local JSON backup from the Backup section. Continue?'))return;
- const current=keys(),original={};current.forEach(k=>original[k]=localStorage.getItem(k));
- try{current.forEach(k=>localStorage.removeItem(k));Object.entries(incoming).forEach(([k,v])=>localStorage.setItem(k,v))}catch(e){try{keys().forEach(k=>localStorage.removeItem(k));Object.entries(original).forEach(([k,v])=>localStorage.setItem(k,v))}catch{}throw Error('Restore failed; attempted to recover original local data: '+e.message)}
+ const current=keys(),original={};current.forEach(k=>original[k]=plannerStore.getItem(k));
+ try{current.forEach(k=>plannerStore.removeItem(k));Object.entries(incoming).forEach(([k,v])=>plannerStore.setItem(k,v))}catch(e){try{keys().forEach(k=>plannerStore.removeItem(k));Object.entries(original).forEach(([k,v])=>plannerStore.setItem(k,v))}catch{}throw Error('Restore failed; attempted to recover original local data: '+e.message)}
  baseSignature=signature(incoming);baseRevision=r.revision;conflict=false;persistSync();status('✓ Cloud data restored. Reloading…');location.reload()
 }
-async function run(fn){if(busy)return;busy=true;panel.querySelectorAll('button').forEach(b=>b.disabled=true);try{await fn()}catch(e){status('⚠️ '+e.message+'\nIf this is a database permission or API error, verify Supabase Data API exposure and authenticated-user table grants/RLS policies.')}finally{busy=false;panel.querySelectorAll('button').forEach(b=>b.disabled=false)}}
+async function run(fn){if(busy)return;if(syncing){status('Sync in progress. Please try again shortly.');return}busy=true;panel.querySelectorAll('button').forEach(b=>b.disabled=true);try{await fn()}catch(e){status('⚠️ '+e.message+'\nIf this is a database permission or API error, verify Supabase Data API exposure and authenticated-user table grants/RLS policies.')}finally{busy=false;panel.querySelectorAll('button').forEach(b=>b.disabled=false)}}
 
 async function automaticSync(){
  if(!autoEnabled||syncing||busy||!session?.access_token||document.hidden)return;
@@ -6282,9 +6347,9 @@ async function automaticSync(){
    const incoming=validateSnapshot(r.data);
    // Do not silently discard local edits that happened while downloading.
    if(localSignature()!==localSig)return;
-   const current=keys(),original={};current.forEach(k=>original[k]=localStorage.getItem(k));
-   try{current.forEach(k=>localStorage.removeItem(k));Object.entries(incoming).forEach(([k,v])=>localStorage.setItem(k,v))}
-   catch(e){try{keys().forEach(k=>localStorage.removeItem(k));Object.entries(original).forEach(([k,v])=>localStorage.setItem(k,v))}catch{}throw e}
+   const current=keys(),original={};current.forEach(k=>original[k]=plannerStore.getItem(k));
+   try{current.forEach(k=>plannerStore.removeItem(k));Object.entries(incoming).forEach(([k,v])=>plannerStore.setItem(k,v))}
+   catch(e){try{keys().forEach(k=>plannerStore.removeItem(k));Object.entries(original).forEach(([k,v])=>plannerStore.setItem(k,v))}catch{}throw e}
    baseSignature=cloudSig;baseRevision=r.revision;persistSync();
    syncLabel('✓ New cloud changes received. Reloading to display them…');location.reload();return;
   }
@@ -6326,7 +6391,7 @@ el('cloud129SignUp').onclick=()=>run(()=>authAction('signup'));
 el('cloud129SignIn').onclick=()=>run(()=>authAction('signin'));
 el('cloud129Upload').onclick=()=>run(upload);
 el('cloud129Download').onclick=()=>run(restore);
-el('cloud129SignOut').onclick=()=>run(async()=>{try{await validSession();await request('/auth/v1/logout',{method:'POST',token:session.access_token})}catch{}setAuto(false);setSession(null);initAuto();remoteRevision=null;remoteUpdated=null;status('Signed out. Local plans remain on this device.');});
+el('cloud129SignOut').onclick=()=>run(async()=>{try{await validSession();await request('/auth/v1/logout?scope=local',{method:'POST',token:session.access_token})}catch{}setSession(null);});
 (async()=>{session=getSaved();updateUI();initAuto();if(!session){status('Not signed in. Your local plans remain available.');return}try{await validSession();await checkRemote();status('Signed in. Cloud backup status checked.');if(autoEnabled)automaticSync()}catch(e){status('Could not check cloud backup: '+e.message+'. You may need to sign in again.')}})();
 const version=document.querySelector('.version');if(version)version.textContent='Version 1.30';
 })();
