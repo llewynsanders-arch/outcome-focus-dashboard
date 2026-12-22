@@ -2280,23 +2280,21 @@ selectedDateKey
 )
 }
 
-function hasDayAction(t,milestoneId){
-if(milestoneId)return dayData.actions.some(a=>a.milestoneId===milestoneId);
-
-t=(t||"")
-.trim()
-.toLowerCase();
-
-if(!t){
-return false
+// Only unlinked actions use title matching. A milestone can be renamed.
+function hasPlanAction(plan,text,milestoneId){
+ const actions=plan.actions||[];
+ if(milestoneId)return actions.some(a=>a.milestoneId===milestoneId);
+ const key=(text||"").trim().toLowerCase();
+ return !!key && actions.some(a=>!a.milestoneId && (a.text||"").trim().toLowerCase()===key);
 }
 
-return dayData.actions.some(
-a=>
-(a.text||"")
-.trim()
-.toLowerCase()===t
-)
+function isUnusedDayRow(action){
+ return !action.milestoneId && !action.text.trim() && !action.time &&
+  !action.endTime && !action.focus && !action.completed;
+}
+
+function hasDayAction(t,milestoneId){
+ return hasPlanAction(dayData,t,milestoneId);
 }
 
 function addToDay(
@@ -3024,26 +3022,7 @@ return `${o.title||""}||${o.area||""}||${o.purpose||""}`
 }
 
 function hasWeekAction(t,milestoneId){
-return weekHasAction(weekData,t,milestoneId)
-}
-
-function weekHasAction(data,t,milestoneId){
-if(milestoneId)return data.actions.some(a=>a.milestoneId===milestoneId);
-
-t=(t||"")
-.trim()
-.toLowerCase();
-
-if(!t){
-return false
-}
-
-return (data.actions||[]).some(
-a=>
-(a.text||"")
-.trim()
-.toLowerCase()===t
-)
+return hasPlanAction(weekData,t,milestoneId)
 }
 
 function carryToNextWeek(a){
@@ -3084,7 +3063,7 @@ nextKey
 );
 
 if(
-weekHasAction(nextData,t,a.milestoneId)
+hasPlanAction(nextData,t,a.milestoneId)
 ){
 
 flash(
@@ -4037,7 +4016,7 @@ nextKey
 
 inNext=
 text!==""&&
-weekHasAction(nextData,text,a.milestoneId);
+hasPlanAction(nextData,text,a.milestoneId);
 
 carry.textContent=
 a.completed
@@ -4105,7 +4084,7 @@ nextWeekKey
 
 let alreadyNext=
 t&&
-weekHasAction(next,t,a.milestoneId);
+hasPlanAction(next,t,a.milestoneId);
 
 carry.textContent=
 a.completed
@@ -4983,12 +4962,7 @@ function renderCarryList(){
     button.className =
       "end-day-button";
 
-    const exists =
-      tomorrow.data.actions.some(
-        item =>
-          cleanText(item.text) ===
-          cleanText(action.text)
-      );
+    const exists = hasPlanAction(tomorrow.data,action.text,action.milestoneId);
 
     button.textContent = exists
       ? "✓ In Tomorrow's Plan"
@@ -5000,12 +4974,7 @@ function renderCarryList(){
 
       const target = getTomorrow();
 
-      const duplicate =
-        target.data.actions.some(
-          item =>
-            cleanText(item.text) ===
-            cleanText(action.text)
-        );
+      const duplicate = hasPlanAction(target.data,action.text,action.milestoneId);
 
       if(duplicate){
 
@@ -5015,6 +4984,7 @@ function renderCarryList(){
 
       const newAction = {
         text: action.text,
+        milestoneId: action.milestoneId || "",
         completed: false,
         priority: action.priority || "should",
         time: "",
@@ -5025,7 +4995,7 @@ function renderCarryList(){
 
       const blankIndex =
         target.data.actions.findIndex(
-          item => !cleanText(item.text)
+          isUnusedDayRow
         );
 
       if(blankIndex >= 0){
@@ -5375,7 +5345,7 @@ function empty(parent,msg){const p=document.createElement('p');p.className='plan
 function add(text,title='',purpose='',area='',priority='should',milestoneId=''){
  if(!text.trim()||hasDayAction(text,milestoneId))return;
  const action={text:text.trim(),milestoneId,completed:milestoneId?milestoneState132(milestoneId):false,priority:priority||'should',time:'',endTime:'',duration:'30',focus:0};
- const blank=dayData.actions.findIndex(a=>!a.text.trim()); if(blank>=0)dayData.actions[blank]=action;else dayData.actions.push(action);
+ const blank=dayData.actions.findIndex(isUnusedDayRow); if(blank>=0)dayData.actions[blank]=action;else dayData.actions.push(action);
  if(!dayData.outcome&&title)dayData.outcome=title;if(!dayData.purpose&&purpose)dayData.purpose=purpose;
  saveDay();renderDay();$('startDayMessage').textContent='✓ Action added to this day.';
 }
@@ -5771,7 +5741,7 @@ const addAction=(suggestion,focus=false)=>{
 const makeButton=(label,fn,disabled=false,primary=false)=>{const b=node('button',label,'smart122-button'+(primary?' primary':''));b.type='button';b.disabled=disabled;b.onclick=fn;return b};
 function renderSmart(){
  summary.replaceChildren();content.replaceChildren();status.textContent='';
- const k=selectedDateKey,day=dayData,existing=new Set((day.actions||[]).filter(a=>a.text.trim()).map(a=>keyText(a.text)));
+ const k=selectedDateKey,day=dayData,existing=new Set((day.actions||[]).filter(a=>!a.milestoneId&&a.text.trim()).map(a=>keyText(a.text)));
  const weekKey=mondayKey(dateOnly(k)),w=normalizeWeek(weekKey===selectedWeekKey?weekData:weeklyHistory[weekKey],weekKey);
  const habits=read('lifeManagementHabitsV120',[]),scheduled=Array.isArray(habits)?habits.filter(h=>!h.archived&&Array.isArray(h.days)&&h.days.includes(dateOnly(k).getDay())&&(!h.created||h.created<=k)):[];
  const commitments=(day.commitments||[]).filter(c=>(c.text||'').trim());
@@ -5832,7 +5802,7 @@ function renderSmart(){
  content.append(explanation);
  suggestions.slice(0,8).forEach((x,i)=>{const row=node('div',undefined,'smart122-row');row.append(node('strong',`${i+1}. ${x.text}`),node('p',`${x.source} · ${x.reason}`,'smart122-reason'));
  const buttons=node('div',undefined,'smart122-actions');buttons.append(makeButton('+ Add to Today',()=>{addAction(x);status.textContent='✓ Action added to today’s plan.';}),makeButton('⭐ Add to Top 3',()=>{addAction(x,true);if(!status.textContent)status.textContent='✓ Action added to today’s Top 3.';},false,true));row.append(buttons);content.append(row)});
- if(suggestions.length){const btn=makeButton('✓ Add Up to 3 Recommended Actions',()=>{let n=0;for(const x of suggestions.slice(0,3)){addActionNoRender(x);n++;}saveDay();renderDay();renderSmart();status.textContent=`✓ ${n} recommended action${n===1?'':'s'} added. You can assign Top 3 priorities individually.`;},false,true);btn.style.marginTop='8px';content.append(btn)}
+ if(suggestions.length){const btn=makeButton('✓ Add Up to 3 Recommended Actions',()=>{const before=dayData.actions.length;for(const x of suggestions.slice(0,3)){addActionNoRender(x);}const n=dayData.actions.length-before;saveDay();renderDay();renderSmart();status.textContent=`✓ ${n} recommended action${n===1?'':'s'} added. You can assign Top 3 priorities individually.`;},false,true);btn.style.marginTop='8px';content.append(btn)}
  content.append(node('h3','⚠️ Needs Attention','smart122-subtitle'));
  if(!attention.length)content.append(node('p','No upcoming or overdue outcome deadlines or unchecked scheduled habits were found.','smart122-note'));
  attention.slice(0,12).forEach(x=>{const r=node('div',undefined,'smart122-row');r.append(node('strong',x.text),node('p',x.detail,'smart122-reason'));content.append(r)});
@@ -5855,6 +5825,7 @@ refreshBtn.onclick=()=>{
 };
 const oldShow=showPage;showPage=function(page){oldShow(page);if(page==='today')renderSmart()};
 $s('dailyDateSelector').addEventListener('change',()=>setTimeout(renderSmart,0));
+$s('endDayTomorrowButton').addEventListener('click',()=>setTimeout(renderSmart,0));
 $s('jumpToTodayButton').addEventListener('click',()=>setTimeout(renderSmart,0));
 $s('newDayButton').addEventListener('click',()=>setTimeout(renderSmart,0));
 $s('copyPreviousButton').addEventListener('click',()=>setTimeout(renderSmart,0));
