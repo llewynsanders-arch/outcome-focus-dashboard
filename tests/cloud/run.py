@@ -13,7 +13,7 @@ from urllib.error import HTTPError, URLError
 from playwright.sync_api import sync_playwright
 
 HERE = Path(__file__).resolve().parent
-URL = 'http://localhost/index-v132.html'
+URL = 'http://localhost/index-v133.html'
 HTTP = build_opener(ProxyHandler({}))
 
 
@@ -93,7 +93,7 @@ class Cloud(unittest.TestCase):
         def intercept(route):
             req = route.request
             if req.url == URL:
-                return route.fulfill(path=HERE.parents[1]/'index-v132.html')
+                return route.fulfill(path=HERE.parents[1]/'index-v133.html')
             # Only the local containers can receive requests. Never forward the public API key.
             base = 'https://agrhkfxrfqcxnkgupthj.supabase.co'
             for prefix, dest in [('/auth/v1/', cls.auth), ('/rest/v1/', cls.rest)]:
@@ -141,6 +141,7 @@ class Cloud(unittest.TestCase):
         page.click('#homeNav')
 
     def upload(self,page):
+        page.evaluate("cloud129Status.textContent=''")
         page.click('#cloud129Upload')
         page.wait_for_function("()=>cloud129Status.textContent.includes('backup saved')")
 
@@ -193,20 +194,138 @@ class Cloud(unittest.TestCase):
         self.logout(a)
         b.wait_for_selector('#cloud129SignIn')
         self.assertEqual(b.locator('.otitle').count(),0)
-        self.assertTrue(b.evaluate("localStorage.getItem('lms129SupabaseSession')===null"))
+        self.assertTrue(b.evaluate("localStorage.getItem('lms133SupabaseSession')===null"))
 
     def test_token_refresh(self):
         page = self.login('bob')
         self.add(page,'Refresh')
         page.evaluate("""() => {
-            const key='lms129SupabaseSession', session=JSON.parse(localStorage.getItem(key));
+            const key='lms133SupabaseSession', session=JSON.parse(localStorage.getItem(key));
             session.expires_at=1;
             localStorage.setItem(key, JSON.stringify(session));
         }""")
         page.reload()
         page.wait_for_function("()=>cloud129Status.textContent.includes('status checked')")
-        self.assertTrue(page.evaluate("JSON.parse(localStorage.getItem('lms129SupabaseSession')).expires_at>1"))
+        self.assertTrue(page.evaluate("JSON.parse(localStorage.getItem('lms133SupabaseSession')).expires_at>1"))
         self.assertEqual(page.locator('.otitle').last.input_value(),'Refresh')
+
+    def backup(self, page):
+        with page.expect_download() as event:
+            page.click('#b127Backup')
+        return json.loads(event.value.path().read_bytes())
+
+    def select_backup(self, page, backup):
+        page.set_input_files('#b127File', {
+            'name':'synthetic.json', 'mimeType':'application/json',
+            'buffer':json.dumps(backup).encode()
+        })
+        page.wait_for_function("()=>b127Status.textContent.includes('ready') || b127Status.textContent.includes('Cannot restore')")
+
+    def test_legacy_migration(self):
+        page = self.device()
+        self.addCleanup(page.context.close)
+        legacy = 'http://localhost/index-v132.html'
+        page.route(legacy, lambda route: route.fulfill(path=HERE.parents[1]/'index-v132.html'))
+        page.goto(legacy)
+        page.evaluate("""() => {
+            localStorage.setItem('lifeManagementHabitsV120',JSON.stringify([
+                {id:'sample',name:'Habit',days:[1],checks:{'2025-01-06':true}}]));
+            localStorage.setItem('lifeManagementDailyHistoryV19',JSON.stringify({
+                '2025-01-06':{actions:[{text:'Past',completed:true}]}}));
+        }""")
+        page.reload()
+        self.add(page,'Sync step')
+        page.click('#lifeNav')
+        page.click('.lms131-main input[type=checkbox]')
+        page.reload()
+        old = self.backup(page)
+        page.goto(URL)
+        self.select_backup(page,old)
+        self.assertTrue(page.is_disabled('#b127Restore'))
+        self.sign(page,'alice')
+        self.assertEqual(page.locator('.otitle').count(),0)
+        self.add(page,'Safety copy')
+        self.upload(page)
+        page.click('#cloud129Auto')
+        page.wait_for_function("()=>cloud129Auto.textContent.includes('Pause')")
+        self.select_backup(page,old)
+        with page.expect_navigation():
+            page.click('#b127Restore')
+        self.assertEqual(page.inner_text('#cloud129Auto'),'Enable Automatic Sync')
+        self.assertEqual(self.backup(page)['data'], old['data'])
+        self.state(page,True)
+        page.click('#homeNav')
+        self.logout(page)
+        self.sign(page,'bob')
+        self.assertEqual(page.locator('.otitle').count(),0)
+        page.goto(legacy)
+        self.assertEqual(self.backup(page)['data'], old['data'])
+
+    def test_wrong_owner_and_invalid_backup(self):
+        page = self.login('alice')
+        self.add(page,'Alice only')
+        backup = self.backup(page)
+        self.logout(page)
+        self.sign(page,'bob')
+        self.add(page,'Bob only')
+        before = self.backup(page)
+        for invalid in [backup,dict(before,data={'lifeManagementOutcomesV19':'{}'}),
+                        dict(before,data={'lms133SupabaseSession':'{}'})]:
+            self.select_backup(page,invalid)
+            self.assertTrue(page.is_disabled('#b127Restore'))
+        self.assertEqual(self.backup(page)['data'],before['data'])
+
+    def test_restore_storage_full(self):
+        page = self.login('bob')
+        self.add(page,'First')
+        original = self.backup(page)
+        self.add(page,'Second')
+        # Compare two reloaded snapshots after the planner normalizes blank actions.
+        page.reload()
+        before = self.backup(page)
+        self.select_backup(page,original)
+        page.evaluate("""()=>{
+            const save=Storage.prototype.setItem;
+            Storage.prototype.setItem=function(key,value){
+                if(key.endsWith(':current'))throw new DOMException('Full','QuotaExceededError');
+                return save.call(this,key,value);
+            };
+        }""")
+        page.click('#b127Restore')
+        page.wait_for_function("()=>b127Status.textContent.includes('Restore stopped')")
+        self.assertEqual(self.backup(page)['data'],before['data'])
+        page.reload()
+        self.assertEqual(page.locator('.otitle').count(),2)
+        self.assertEqual(self.backup(page)['data'],before['data'])
+
+    def test_conflict_keeps_both_versions(self):
+        a = self.login('alice')
+        self.add(a,'Original')
+        self.upload(a)
+        b = self.login('alice',True)
+        with b.expect_navigation():
+            b.click('#cloud129Download')
+        b.click('#cloud129Auto')
+        b.wait_for_function("()=>cloud129Auto.textContent.includes('Pause')")
+        self.add(b,'Mobile edit')
+        self.add(a,'Desktop edit')
+        self.upload(a)
+        b.evaluate("window.dispatchEvent(new Event('online'))")
+        b.wait_for_function("()=>cloud129AutoInfo.textContent.includes('both this device')")
+        self.assertEqual(b.locator('.otitle').last.input_value(),'Mobile edit')
+        fresh = self.login('alice')
+        with fresh.expect_navigation():
+            fresh.click('#cloud129Download')
+        self.assertEqual(fresh.locator('.otitle').last.input_value(),'Desktop edit')
+
+    def test_offline_logout(self):
+        page = self.login('bob')
+        self.add(page,'Local only')
+        page.route('**/auth/v1/logout*', lambda route: route.abort())
+        self.logout(page)
+        page.reload()
+        self.assertEqual(page.locator('.otitle').count(),0)
+        self.assertTrue(page.evaluate("localStorage.getItem('lms133SupabaseSession')===null"))
 
     def test_sync(self):
         a = self.login('alice')
@@ -244,11 +363,11 @@ class Cloud(unittest.TestCase):
             page = self.login(label)
             self.add(page,label)
             self.upload(page)
-            token = page.evaluate("JSON.parse(localStorage.getItem('lms129SupabaseSession')).access_token")
+            token = page.evaluate("JSON.parse(localStorage.getItem('lms133SupabaseSession')).access_token")
             url = self.rest+'/life_management_data'
             rows = json.load(HTTP.open(Request(url,headers={'Authorization':'Bearer '+token})))
             self.assertEqual(len(rows),1)
-            self.assertEqual(rows[0]['user_id'],page.evaluate("JSON.parse(localStorage.getItem('lms129SupabaseSession')).user.id"))
+            self.assertEqual(rows[0]['user_id'],page.evaluate("JSON.parse(localStorage.getItem('lms133SupabaseSession')).user.id"))
             ids.append(rows[0]['user_id'])
         self.assertNotEqual(ids[0],ids[1])
         # Validate the disposable policy with the two fixture owners only.

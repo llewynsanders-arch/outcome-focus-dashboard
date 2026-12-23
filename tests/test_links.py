@@ -4,8 +4,8 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-PLANNER = Path(__file__).resolve().parents[1] / "index-v132.html"
-URL = "http://localhost/index-v132.html"
+PLANNER = Path(__file__).resolve().parents[1] / "index-v133.html"
+URL = "http://localhost/index-v133.html"
 LIFE = ".lms131-main input[type=checkbox]"
 WEEK = ".week-action-check"
 DAY = '.action-card:has(.action-text[value="Synthetic step"]) .action-checkbox'
