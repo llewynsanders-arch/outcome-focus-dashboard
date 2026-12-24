@@ -1496,12 +1496,18 @@ function savedAccount(){
  }catch{return null}
 }
 const plannerAccount=savedAccount();
+// A second login to the same account must not revive a stale tab.
+function loginId(){
+ try{return JSON.parse(localStorage.getItem(AUTH_STORAGE))?.plannerLogin||null}
+ catch{return null}
+}
+const plannerLogin=loginId();
 const plannerStore=(()=>{
  const root=plannerAccount?'lms133:user:'+encodeURIComponent(plannerAccount)+':':'lms133:guest:';
  const pointer=root+'current';
  const generation=localStorage.getItem(pointer);
  const prefix=root+(generation||'initial')+':';
- const current=()=>savedAccount()===plannerAccount && localStorage.getItem(pointer)===generation;
+ const current=()=>savedAccount()===plannerAccount && loginId()===plannerLogin && localStorage.getItem(pointer)===generation;
  function guard(){
   if(!current())throw Error('This planner changed in another tab. Reload before continuing.');
  }
@@ -1525,6 +1531,15 @@ const plannerStore=(()=>{
  }
  return {
   pointer,current,guard,replace,
+  signOut(){
+   guard();
+   if(!plannerAccount)throw Error('No active account.');
+   // Invalidate open tabs before removing this account's active and staged data.
+   localStorage.removeItem(AUTH_STORAGE);
+   for(const key of Object.keys(localStorage)){
+    if(key.startsWith(root))localStorage.removeItem(key);
+   }
+  },
   getItem:key=>localStorage.getItem(prefix+key),
   setItem(key,value){guard();localStorage.setItem(prefix+key,value)},
   keys:()=>Object.keys(localStorage).filter(k=>k.startsWith(prefix)).map(k=>k.slice(prefix.length))
@@ -1560,11 +1575,12 @@ function validatePlannerBackup(file){
  }
  return file.data;
 }
-let prepareImport;
+let prepareImport,downloadStoredBackup;
 
 function checkPlannerAccount(){
  if(!plannerStore.current()){
   document.documentElement.hidden=true;
+  document.body.replaceChildren();
   location.reload();
  }
 }
@@ -6090,10 +6106,13 @@ const $=id=>document.getElementById(id), status=msg=>{$('b127Status').textConten
 const owned=k=>/^lifeManagement[A-Za-z0-9_-]*$/.test(k)||/^outcomeFocusDashboardV\d+$/.test(k);
 const keys=()=>plannerStore.keys().filter(owned).sort();
 function flush(){try{if(typeof saveDay==='function')saveDay()}catch(e){}try{if(typeof saveWeekData==='function')saveWeekData()}catch(e){}}
-function snapshot(){plannerStore.guard();flush();const data={};keys().forEach(k=>data[k]=plannerStore.getItem(k));return {format:'life-management-system-backup',schemaVersion:1,appVersion:'1.33',owner:plannerAccount,createdAt:new Date().toISOString(),origin:location.origin,data}}
+function snapshot(flushForms=true){plannerStore.guard();if(flushForms)flush();const data={};keys().forEach(k=>data[k]=plannerStore.getItem(k));return {format:'life-management-system-backup',schemaVersion:1,appVersion:'1.33',owner:plannerAccount,createdAt:new Date().toISOString(),origin:location.origin,data}}
 function download(content,name,type){const blob=new Blob([content],{type}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500)}
 const stamp=()=>new Date().toISOString().slice(0,10);
 $('b127Backup').onclick=()=>{try{const snap=snapshot();download(JSON.stringify(snap,null,2),'life-management-backup-'+stamp()+'.json','application/json');status('Backup download started. '+Object.keys(snap.data).length+' data sections included. Keep this file private and safe.')}catch(e){status('Backup failed: '+e.message)}};
+// Do not flush stale day or week forms over edits made in another tab.
+downloadStoredBackup=()=>download(JSON.stringify(snapshot(false),null,2),
+ 'life-management-backup-'+stamp()+'.json','application/json');
 function csvCell(v){return '"'+String(v??'').replace(/"/g,'""')+'"'}
 $('b127Csv').onclick=()=>{try{const snap=snapshot(),read=k=>{try{return JSON.parse(snap.data[k]||'null')}catch{return null}},rows=[['Category','Date or period','Action / Outcome','Completed','Focus']];
  const daily=read('lifeManagementDailyHistoryV19')||{};Object.entries(daily).forEach(([date,plan])=>(Array.isArray(plan?.actions)?plan.actions:[]).forEach(a=>{if(a?.text)rows.push(['Daily',date,a.text,a.completed?'Yes':'No',a.focus||''])}));
@@ -6295,6 +6314,9 @@ const version=document.querySelector('.version');if(version)version.textContent=
 #cloud129 .cloud129-actions{display:flex;gap:9px;flex-wrap:wrap;margin:12px 0}
 #cloud129 .cloud129-note{font-size:13px;color:#475569;line-height:1.6;margin:9px 0}
 #cloud129 .cloud129-status{white-space:pre-wrap;overflow-wrap:anywhere;padding:11px;background:#f1f5f9;border-radius:9px;font-size:13px}
+#logoutReview{border:0;border-radius:14px;max-width:min(440px,92vw);padding:20px;color:#1e293b}
+#logoutReview::backdrop{background:rgba(15,23,42,.55)}
+#cloud129 #logoutConfirm{color:#991b1b;background:#fee2e2}
 #cloud129 .cloud129-hidden{display:none!important}
 @media(max-width:650px){#cloud129 .cloud129-grid{grid-template-columns:1fr}}
 </style>
@@ -6319,6 +6341,16 @@ panel.innerHTML=`<h2>☁️ My Account & Cloud Sync</h2>
 <p class="cloud129-note" id="cloud129AutoInfo">Automatic sync is off on this device.</p>
 <p class="cloud129-note" id="cloud129Remote">Cloud backup status not checked yet.</p>
 <p class="cloud129-note">Before restoring cloud data, use “Download Full Backup (.json)” in the Data Backup section below. Restore replaces this browser's saved plans and reloads the app. Upload replaces the previous cloud copy. If both devices change the same backup, automatic sync pauses and asks you to resolve the conflict. Do not edit both devices simultaneously.</p></div>
+<dialog id="logoutReview" aria-labelledby="logoutTitle" aria-describedby="logoutWarning">
+<h3 id="logoutTitle">Sign out on this device?</h3>
+<p id="logoutWarning" class="cloud129-note"></p>
+<p class="cloud129-note">This removes this account’s planner from this browser, including other open V1.33 tabs. The cloud backup stays intact. After signing in again, use Restore Cloud Data to This Device.</p>
+<div class="cloud129-actions">
+<button type="button" id="logoutCancel" autofocus>Stay signed in</button>
+<button type="button" id="logoutBackup" class="cloud129-primary">Download backup</button>
+<button type="button" id="logoutConfirm">Sign out and clear local copy</button>
+</div>
+</dialog>
 <p class="cloud129-status" id="cloud129Status" role="status" aria-live="polite">Checking account status…</p>`;
 if(Object.keys(localStorage).some(owned)){
  const notice=document.createElement('p');
@@ -6331,6 +6363,11 @@ let session=null, remoteRevision=null, remoteUpdated=null, busy=false, syncing=f
 let autoEnabled=false, baseSignature=null, baseRevision=null, syncUser=null, lastCheck=0, conflict=false;
 const signature=d=>JSON.stringify(Object.keys(d).sort().map(k=>[k,d[k]]));
 const localSignature=()=>signature(snapshot().data);
+// A fresh login starts without the previous device copy. Never let an
+// untouched default planner replace an existing backup.
+const initialSignature=localSignature();
+const freshLogin=plannerAccount&&!lifeOutcomes.length&&!Object.keys(dailyHistory).length&&
+ !Object.keys(weeklyHistory).length&&JSON.stringify(lifeAreas)===JSON.stringify(defaultLifeAreas);
 function readSyncState(){try{return JSON.parse(plannerStore.getItem(SYNC_STORAGE)||'null')}catch{return null}}
 function persistSync(){if(syncUser)plannerStore.setItem(SYNC_STORAGE,JSON.stringify({userId:syncUser,enabled:autoEnabled,signature:baseSignature,revision:baseRevision}))}
 function syncLabel(msg){el('cloud129AutoInfo').textContent=msg;el('cloud129Auto').textContent=autoEnabled?'Pause Automatic Sync':'Enable Automatic Sync'}
@@ -6340,8 +6377,8 @@ function setAuto(enabled){autoEnabled=enabled;persistSync();syncLabel(enabled?'A
 function getSaved(){return savedAccount()===plannerAccount&&plannerAccount?JSON.parse(localStorage.getItem(AUTH_STORAGE)):null}
 function setSession(s){
  if(s && (!s.user?.id||!s.access_token))throw Error('Invalid account session.');
- if(savedAccount()!==plannerAccount)throw Error('Account changed. Reload this page.');
- if(s)localStorage.setItem(AUTH_STORAGE,JSON.stringify(s));
+ plannerStore.guard();
+ if(s)localStorage.setItem(AUTH_STORAGE,JSON.stringify({...s,plannerLogin:plannerLogin||crypto.randomUUID()}));
  else localStorage.removeItem(AUTH_STORAGE);
  session=s;
  checkPlannerAccount();
@@ -6391,6 +6428,10 @@ async function getRemote(){await validSession();const u=session.user?.id;if(!u)t
 async function checkRemote(){const r=await getRemote();remoteRevision=r?.revision??null;remoteUpdated=r?.updated_at||null;el('cloud129Remote').textContent=r?'Cloud backup exists · revision '+r.revision+' · updated '+new Date(r.updated_at).toLocaleString():'No cloud backup exists for this account yet.';return r}
 async function upload(){const r=await getRemote(),snap=snapshot(),count=Object.keys(snap.data).length;
  if(!count)throw Error('No Life Management System data found on this device. Nothing uploaded.');
+ if(r&&freshLogin&&initialSignature===signature(snap.data)){
+  status('Cloud backup protected. Restore Cloud Data before uploading an empty planner.');
+  return;
+ }
  if(r){const detail='Cloud backup last updated '+new Date(r.updated_at).toLocaleString()+'. Uploading '+count+' local data sections will REPLACE that cloud copy, not merge them. Continue?';if(!confirm(detail))return;
  const updated=await request('/rest/v1/life_management_data?user_id=eq.'+encodeURIComponent(session.user.id)+'&revision=eq.'+r.revision,{method:'PATCH',token:session.access_token,headers:{Prefer:'return=representation'},body:{data:snap,revision:r.revision+1,updated_at:new Date().toISOString()}});
  if(!Array.isArray(updated)||updated.length!==1)throw Error('Cloud data changed during upload. No overwrite was performed. Refresh and try again.');
@@ -6410,12 +6451,14 @@ prepareImport=()=>{
 };
 async function restore(){const r=await getRemote();if(!r)throw Error('There is no cloud backup to restore.');const incoming=validateSnapshot(r.data);
  if(!confirm('RESTORE CLOUD BACKUP? This replaces the current account’s planner on this device with the cloud copy from '+new Date(r.updated_at).toLocaleString()+'. First download a local JSON backup from the Backup section. Continue?'))return;
- plannerStore.replace(incoming);
+ plannerStore.replace({...incoming,[SYNC_STORAGE]:JSON.stringify({
+  userId:plannerAccount,enabled:false,signature:signature(incoming),revision:r.revision
+ })});
 }
-async function run(fn){if(busy)return;if(syncing){status('Sync in progress. Please try again shortly.');return}busy=true;panel.querySelectorAll('button:not(#cloud129SignOut)').forEach(b=>b.disabled=true);try{await fn()}catch(e){status('⚠️ '+e.message+'\nIf this is a database permission or API error, verify Supabase Data API exposure and authenticated-user table grants/RLS policies.')}finally{busy=false;panel.querySelectorAll('button').forEach(b=>b.disabled=false)}}
+async function run(fn){if(busy)return;if(syncing){status('Sync in progress. Please try again shortly.');return}busy=true;panel.querySelectorAll('button:not(#cloud129SignOut):not(dialog button)').forEach(b=>b.disabled=true);try{await fn()}catch(e){status('⚠️ '+e.message+'\nIf this is a database permission or API error, verify Supabase Data API exposure and authenticated-user table grants/RLS policies.')}finally{busy=false;panel.querySelectorAll('button').forEach(b=>b.disabled=false)}}
 
 async function automaticSync(){
- if(!plannerStore.current()||!autoEnabled||!readSyncState()?.enabled||syncing||busy||!session?.access_token||document.hidden)return;
+ if(el('logoutReview').open||!plannerStore.current()||!autoEnabled||!readSyncState()?.enabled||syncing||busy||!session?.access_token||document.hidden)return;
  syncing=true;
  try{
   const r=await getRemote();
@@ -6476,16 +6519,47 @@ el('cloud129SignUp').onclick=()=>run(()=>authAction('signup'));
 el('cloud129SignIn').onclick=()=>run(()=>authAction('signin'));
 el('cloud129Upload').onclick=()=>run(upload);
 el('cloud129Download').onclick=()=>run(restore);
-// Logout must clear local access even when offline or waiting on sync.
-el('cloud129SignOut').onclick=()=>{
+const review=el('logoutReview');
+let reviewedSignature=null;
+function reviewLogout(){
+ plannerStore.guard();
+ reviewedSignature=localSignature();
+ const saved=readSyncState();
+ const verified=!busy&&!syncing&&saved?.userId===plannerAccount&&
+  saved.signature===reviewedSignature&&saved.revision===remoteRevision;
+ el('logoutWarning').textContent=verified
+  ? 'Your planner matches the last verified cloud copy.'
+  : 'Local changes may be unsaved. Stay signed in to check your cloud backup or download a private copy before leaving.';
+ el('logoutConfirm').textContent=verified?'Sign out and clear local copy':'Discard local changes and sign out';
+ if(!review.open)review.showModal();
+}
+el('cloud129SignOut').onclick=reviewLogout;
+el('logoutCancel').onclick=()=>review.close();
+el('logoutBackup').onclick=()=>{
+ review.close();
+ downloadStoredBackup();
+ status('Stay signed in until you have verified your downloaded file. Keep it private.');
+};
+el('logoutConfirm').onclick=()=>{
  if(!plannerStore.current()){checkPlannerAccount();return}
- const token=session?.access_token;
+ if(reviewedSignature!==localSignature()){
+  reviewLogout();
+  el('logoutWarning').textContent='Your planner changed during review. Check the latest changes before signing out.';
+  el('logoutCancel').focus();
+  return;
+ }
+ const token=getSaved()?.access_token;
+ clearInterval(syncTimer);
+ autoEnabled=false;
+ plannerStore.signOut();
+ session=null;
+ // Server revocation is best effort. Local privacy must work offline.
  if(token)fetch(API+'/auth/v1/logout?scope=local',{
   method:'POST',keepalive:true,headers:{apikey:KEY,Authorization:'Bearer '+token}
  }).catch(()=>{});
- setSession(null);
+ checkPlannerAccount();
 };
-(async()=>{session=getSaved();updateUI();initAuto();if(!session){status('Not signed in. Your local plans remain available.');return}try{await validSession();await checkRemote();status('Signed in. Cloud backup status checked.');if(autoEnabled)automaticSync()}catch(e){status('Could not check cloud backup: '+e.message+'. You may need to sign in again.')}})();
+(async()=>{session=getSaved();updateUI();initAuto();if(!session){status('Not signed in. Your local plans remain available.');return}try{await validSession();await checkRemote();status(remoteRevision!==null?'Signed in. Restore Cloud Data to load your saved planner before editing a new copy.':'Signed in. No cloud backup yet.');if(autoEnabled)automaticSync()}catch(e){status('Could not check cloud backup: '+e.message+'. You may need to sign in again.')}})();
 const version=document.querySelector('.version');if(version)version.textContent='Version 1.30';
 })();
 </script>

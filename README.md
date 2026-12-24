@@ -36,7 +36,16 @@ separate browser profiles on shared devices.
 Open `index-v133.html` in a private, trusted browser profile. The V1.32
 page and root entry point are unchanged. Earlier versions still show legacy
 data on shared profiles. Signing out of V1.33 does not sign out of older pages.
-Offline logout clears local session access but cannot guarantee server revocation.
+Sign Out opens a review. If changes are unverified, stay signed in to save
+them or download a private backup and verify it before confirming. Choosing
+to discard changes can permanently lose edits that exist only in this browser.
+Confirmation clears the signed-in account's V1.33 planner, sync state and
+session across tabs. Guest data, V1.32 records, downloaded files and cloud
+backups remain. After signing back in, choose Restore Cloud Data to This
+Device before editing. Automatic sync must be enabled again. Offline logout
+cannot guarantee server revocation. Session expiry hides the account without
+discarding its unsaved cache. Sign in again to recover it and sign out
+explicitly to remove the copy.
 
 1. On a trusted device, pause older sync clients. Export and verify the
    V1.32 backup before signing out and closing old tabs. Protect downloaded

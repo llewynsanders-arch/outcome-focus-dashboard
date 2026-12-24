@@ -146,8 +146,9 @@ class Cloud(unittest.TestCase):
         page.wait_for_function("()=>cloud129Status.textContent.includes('backup saved')")
 
     def logout(self,page):
+        page.click('#cloud129SignOut')
         with page.expect_navigation():
-            page.click('#cloud129SignOut')
+            page.click('#logoutConfirm')
         page.wait_for_selector('#cloud129SignIn')
 
     def state(self,page,done):
@@ -156,16 +157,102 @@ class Cloud(unittest.TestCase):
             page.click('#'+view+'Nav')
             self.assertEqual(page.locator(box).last.is_checked(),done,view)
 
+    def restore(self, page):
+        with page.expect_navigation():
+            page.click('#cloud129Download')
+
+    def test_restored_outcome_removed_on_logout(self):
+        source = self.login('alice')
+        self.add(source, 'Private restored goal')
+        self.upload(source)
+        page = self.login('alice', True)
+        page.click('#cloud129Upload')
+        page.wait_for_function("()=>cloud129Status.textContent.includes('Cloud backup protected')")
+        self.restore(page)
+        self.assertIn('Private restored goal', page.inner_text('#homeOutcomes'))
+        page.click('#cloud129Auto')
+        page.wait_for_function("()=>cloud129Auto.textContent.includes('Pause')")
+        self.logout(page)
+        page.reload()
+        self.assertNotIn('Private restored goal', page.inner_text('body'))
+        self.assertFalse(page.evaluate("""() => Object.keys(localStorage).some(
+            key => key.startsWith('lms133:user:') || key === 'lms133SupabaseSession'
+                || localStorage.getItem(key).includes('Private restored goal'))"""))
+        self.sign(page, 'bob')
+        self.assertNotIn('Private restored goal', page.inner_text('body'))
+        self.assertEqual(page.locator('.otitle').count(), 0)
+        self.logout(page)
+        self.sign(page, 'alice')
+        self.assertEqual(page.locator('.otitle').count(), 0)
+        self.restore(page)
+        self.assertIn('Private restored goal', page.inner_text('#homeOutcomes'))
+
+    def test_unsaved_review_and_backup(self):
+        page = self.login('bob')
+        self.add(page, 'Cloud original')
+        self.upload(page)
+        self.add(page, 'Local change')
+        page.click('#cloud129SignOut')
+        self.assertIn('unsaved', page.inner_text('#logoutWarning'))
+        page.click('#logoutCancel')
+        self.assertEqual(page.locator('.otitle').last.input_value(), 'Local change')
+        page.click('#cloud129SignOut')
+        with page.expect_download() as download:
+            page.click('#logoutBackup')
+        file = json.loads(download.value.path().read_bytes())
+        self.assertIn('Local change', file['data']['lifeManagementOutcomesV19'])
+        self.assertNotIn('access_token', json.dumps(file))
+        self.logout(page)
+        self.sign(page, 'bob')
+        self.restore(page)
+        self.assertEqual(page.locator('.otitle').count(), 1)
+        self.assertEqual(page.locator('.otitle').first.input_value(), 'Cloud original')
+
+    def test_other_tab_edit_requires_new_review(self):
+        page = self.login('alice')
+        self.add(page, 'First')
+        second = page.context.new_page()
+        second.set_default_timeout(6500)
+        second.goto(URL)
+        page.click('#cloud129SignOut')
+        self.add(second, 'Later')
+        page.click('#logoutConfirm')
+        self.assertIn('changed during review', page.inner_text('#logoutWarning'))
+        page.click('#logoutCancel')
+        page.reload()
+        self.assertEqual(page.locator('.otitle').last.input_value(), 'Later')
+
+    def test_scoped_cleanup(self):
+        page = self.login('bob')
+        self.add(page,'Local only')
+        page.evaluate("""() => {
+            localStorage.setItem('unrelated','preserve');
+            localStorage.setItem('lifeManagementOutcomesV19','[]');
+            localStorage.setItem('lms133:user:another:current','preserve');
+            const id=JSON.parse(localStorage.getItem('lms133SupabaseSession')).user.id;
+            localStorage.setItem('lms133:user:'+id+':orphan:history','Local only');
+        }""")
+        self.logout(page)
+        self.assertTrue(page.evaluate("""() =>
+            !JSON.stringify(localStorage).includes('Local only') &&
+            localStorage.getItem('unrelated')==='preserve' &&
+            localStorage.getItem('lifeManagementOutcomesV19')==='[]' &&
+            localStorage.getItem('lms133:user:another:current')==='preserve'
+        """))
+
     def test_account_switch(self):
         page = self.login('bob')
         self.assertEqual(page.locator('.otitle').count(),0)
         self.add(page,'Private B')
+        self.upload(page)
         self.logout(page)
         self.assertEqual(page.locator('.otitle').count(),0)
         self.sign(page,'alice')
         self.assertEqual(page.locator('.otitle').count(),0)
         self.logout(page)
         self.sign(page,'bob')
+        self.assertEqual(page.locator('.otitle').count(),0)
+        self.restore(page)
         self.assertEqual(page.locator('.otitle').last.input_value(),'Private B')
 
     def test_guest_and_legacy_data(self):
@@ -205,7 +292,7 @@ class Cloud(unittest.TestCase):
             localStorage.setItem(key, JSON.stringify(session));
         }""")
         page.reload()
-        page.wait_for_function("()=>cloud129Status.textContent.includes('status checked')")
+        page.wait_for_function("()=>cloud129Status.textContent.startsWith('Signed in.')")
         self.assertTrue(page.evaluate("JSON.parse(localStorage.getItem('lms133SupabaseSession')).expires_at>1"))
         self.assertEqual(page.locator('.otitle').last.input_value(),'Refresh')
 
@@ -354,6 +441,7 @@ class Cloud(unittest.TestCase):
         a.click('#homeNav')
         self.logout(a)
         self.sign(a,'alice')
+        self.restore(a)
         self.state(a,False)
 
     def test_local_policies(self):
