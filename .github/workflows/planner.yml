@@ -23,3 +23,7 @@ jobs:
       - run: python -B -m unittest discover -s tests -v
         env:
           CHROMIUM_PATH: /usr/bin/google-chrome
+      - name: Test isolated accounts, migration and sync with local Supabase services
+        run: python -B tests/cloud/run.py
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
